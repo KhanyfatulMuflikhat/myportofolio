@@ -177,3 +177,21 @@ def project_list(request):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
+@permission_classes([ProjectPermission])
+def project_detail(request, project_id):
+    """GET: read (public). PUT/PATCH/DELETE: superuser only."""
+    project = get_object_or_404(Project, pk=project_id)
+    if request.method in ("GET", "HEAD"):
+        return Response(ProjectSerializer(project).data)
+    if request.method == "DELETE":
+        project.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = ProjectSerializer(
+        project, data=request.data, partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
