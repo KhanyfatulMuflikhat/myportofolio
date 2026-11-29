@@ -2,13 +2,12 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.decorators import (
     api_view, authentication_classes, permission_classes,
 )
 from rest_framework.permissions import IsAuthenticated 
 from rest_framework.response import Response
-
+from main.authentication import API_AUTHENTICATION_CLASSES
 from main.models import Achievement, Experience, Project
 from main.permissions import AchievementPermission, ExperiencePermission, ProjectPermission
 from main.serializers import AchievementSerializer, ExperienceSerializer, ProjectSerializer
@@ -33,7 +32,7 @@ def _filtered_achievements(params):
 
 
 @api_view(["GET", "HEAD", "POST"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([AchievementPermission])
 def achievement_list(request):
     """GET: list with ?level, ?q, ?sort=stars. POST: create (owner only)."""
@@ -51,7 +50,7 @@ def achievement_list(request):
 
 
 @api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([AchievementPermission])
 def achievement_detail(request, achievement_id):
     """GET: read. PUT/PATCH: owner or Editor. DELETE: owner only."""
@@ -86,7 +85,7 @@ def _toggle_star(request, model, serializer_class, pk):
 
 
 @api_view(["POST"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([IsAuthenticated])
 def achievement_star(request, achievement_id):
     """POST: toggle the logged-in user's star."""
@@ -110,7 +109,7 @@ def _filtered_experiences(params):
 
 
 @api_view(["GET", "HEAD", "POST"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([ExperiencePermission])
 def experience_list(request):
     """GET: list with ?category, ?q, ?sort=stars. POST: create (owner only)."""
@@ -128,7 +127,7 @@ def experience_list(request):
 
 
 @api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([ExperiencePermission])
 def experience_detail(request, experience_id):
     """GET: read. PUT/PATCH: owner or Editor. DELETE: owner only."""
@@ -152,7 +151,7 @@ def experience_detail(request, experience_id):
 
 
 @api_view(["POST"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes(API_AUTHENTICATION_CLASSES)
 @permission_classes([IsAuthenticated])
 def experience_star(request, experience_id):
     """POST: toggle the logged-in user's star."""
@@ -178,3 +177,21 @@ def project_list(request):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
+@permission_classes([ProjectPermission])
+def project_detail(request, project_id):
+    """GET: read (public). PUT/PATCH/DELETE: superuser only."""
+    project = get_object_or_404(Project, pk=project_id)
+    if request.method in ("GET", "HEAD"):
+        return Response(ProjectSerializer(project).data)
+    if request.method == "DELETE":
+        project.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = ProjectSerializer(
+        project, data=request.data, partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)

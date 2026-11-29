@@ -162,6 +162,21 @@ class AchievementAPITest(APITestCase):
         response = self.client.get(self.list_url, {"sort": "stars"})
         self.assertEqual(response.data[0]["id"], str(other.id))
 
+    def test_token_owner_can_create_patch_and_delete(self):
+        token, _ = Token.objects.get_or_create(user=self.owner)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        created = self.client.post(self.list_url, self.payload, format="json")
+        self.assertEqual(created.status_code, 201)
+        url = reverse("api:achievement-detail", args=[created.data["id"]])
+        self.assertEqual(self.client.patch(url, {"title": "Renamed"}, format="json").status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_stale_token_is_401_and_anonymous_stays_403(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token deadbeef")
+        self.assertEqual(self.client.post(self.star_url).status_code, 401)
+        self.client.credentials()
+        self.assertEqual(self.client.post(self.star_url).status_code, 403)
+
 
 class ExperienceAPITest(APITestCase):
     def setUp(self):
@@ -244,6 +259,7 @@ class ExperienceAPITest(APITestCase):
         response = client.post(self.list_url, self.payload, format="json")
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Experience.objects.count(), 1)
+
     def test_put_requires_full_payload(self):
         self.client.force_authenticate(user=self.owner)
         self.assertEqual(self.client.put(self.detail_url, {"title": "Incomplete"}, format="json").status_code, 400)
@@ -293,6 +309,19 @@ class ExperienceAPITest(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         res = self.client.post(f"/api/v1/experiences/{self.experience.id}/star/")
         self.assertEqual(res.status_code, 200)
+
+    def test_token_owner_can_create_patch_and_delete(self):
+        token, _ = Token.objects.get_or_create(user=self.owner)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        created = self.client.post(self.list_url, self.payload, format="json")
+        self.assertEqual(created.status_code, 201)
+        url = reverse("api:experience-detail", args=[created.data["id"]])
+        self.assertEqual(self.client.patch(url, {"title": "Renamed"}, format="json").status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_stale_token_is_401(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token deadbeef")
+        self.assertEqual(self.client.post(self.star_url).status_code, 401)
 
 
 class ProjectAPITest(APITestCase):
@@ -348,3 +377,24 @@ class ProjectAPITest(APITestCase):
         self._auth(self.admin)
         self.assertEqual(self.client.post("/api/v1/auth/logout/").status_code, 204)
         self.assertFalse(Token.objects.filter(user=self.admin).exists())
+
+    def test_superuser_can_patch_and_delete(self):
+        self._auth(self.admin)
+        created = self.client.post("/api/v1/projects/", self.payload, format="json").json()
+        url = f"/api/v1/projects/{created['id']}/"
+        res = self.client.patch(url, {"title": "Renamed"}, format="json")
+        self.assertEqual(res.json()["title"], "Renamed")
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_regular_user_cannot_patch_or_delete(self):
+        from main.models import Project
+        project = Project.objects.create(title="P", description="d", tech_stack="x",
+                                         project_url="https://example.com")
+        self._auth(self.user)
+        url = f"/api/v1/projects/{project.id}/"
+        self.assertEqual(self.client.patch(url, {"title": "X"}, format="json").status_code, 403)
+        self.assertEqual(self.client.delete(url).status_code, 403)
+
+    def test_stale_token_is_401(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token deadbeef")
+        self.assertEqual(self.client.post("/api/v1/projects/", self.payload, format="json").status_code, 401)
